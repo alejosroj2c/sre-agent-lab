@@ -10,7 +10,7 @@ Grubify is a food ordering web application deployed on **Azure Container Apps**.
 
 | Component | Azure Service | Details |
 |-----------|---------------|---------|
-| **Application** | Azure Container Apps | Node.js API, port 8080, external ingress |
+| **Application** | Azure Container Apps | .NET 9 Web API, port 8080, external ingress |
 | **Container Environment** | Container Apps Environment | Linked to Log Analytics |
 | **Logs** | Log Analytics Workspace | Console logs via `ContainerAppConsoleLogs_CL` |
 | **Telemetry** | Application Insights | Request metrics, exceptions, dependencies |
@@ -57,18 +57,19 @@ done
 ## Source Code
 
 - **GitHub repository:** [github.com/dm-chelupati/grubify](https://github.com/dm-chelupati/grubify)
-- **Language:** Node.js
-- **Container image:** `ghcr.io/dm-chelupati/grubify:latest`
+- **Language:** C# / .NET 9
+- **Container image:** `acrcagrubifylmm2ryqjtsmeq.azurecr.io/grubify-api:latest` (Azure Container Registry)
 
 ### Key Files
 
 | File | Purpose |
 |------|---------|
-| `server.js` | Main application entry point |
-| `routes/api.js` | API route handlers (menu, orders) |
-| `routes/admin.js` | Admin endpoints including chaos mode |
-| `middleware/errorHandler.js` | Error handling middleware |
-| `Dockerfile` | Container build definition |
+| `GrubifyApi/Program.cs` | Main application entry point |
+| `GrubifyApi/Controllers/CartController.cs` | Cart API — **contains known memory leak at line 30** |
+| `GrubifyApi/Controllers/RestaurantsController.cs` | Restaurant listing API |
+| `GrubifyApi/Controllers/FoodItemsController.cs` | Food item / menu API |
+| `GrubifyApi/Controllers/OrdersController.cs` | Order management API |
+| `GrubifyApi/Dockerfile` | Container build definition |
 
 ---
 
@@ -78,9 +79,11 @@ done
 |---------|-------|
 | Min replicas | 1 |
 | Max replicas | 5 |
-| CPU | 0.5 cores |
-| Memory | 1 Gi |
-| Scale rule | HTTP concurrent requests > 50 |
+| CPU | 1 core |
+| Memory | 2 Gi |
+| Scale rule | None (no KEDA rules configured) |
+
+> **Note:** Previous incidents reported 1Gi memory. The container was scaled up to 2Gi but the underlying memory leak code still causes OOM under sustained traffic (~100+ req/min).
 
 ---
 
@@ -131,7 +134,11 @@ These alerts flow automatically to the SRE Agent via the managed resource group 
 ## Troubleshooting Quick Reference
 
 1. **Check health:** `curl https://<app-url>/health`
-2. **Check logs:** Query `ContainerAppConsoleLogs_CL` in Log Analytics
-3. **Check metrics:** Azure Monitor → Container App → Requests, CPU, Memory
-4. **Restart:** `az containerapp revision restart -g <rg> -n <app> --revision <rev>`
-5. **Scale out:** `az containerapp update -g <rg> -n <app> --min-replicas 3`
+2. **Check logs:** Use `GetContainerAppLogs` tool first (most reliable); `ContainerAppConsoleLogs_CL` in Log Analytics may be in a different workspace than the agent's default
+3. **Check metrics:** Use `GetContainerAppRequestMetrics`, `GetContainerAppCpuMetrics`, `GetContainerAppMemoryMetrics` tools
+4. **Restart:** Use `RestartContainerApp` tool or `az containerapp revision restart -g <rg> -n <app> --revision <rev>`
+5. **Scale out:** Use `ScaleContainerApp` tool or `az containerapp update -g <rg> -n <app> --min-replicas 3`
+
+> **Known gap:** OOM exceptions (`System.OutOfMemoryException`) crash the Kestrel request pipeline before App Insights instrumentation captures them. Always check container console logs for OOM errors — they will NOT appear in App Insights `exceptions` table.
+
+> **Workspace note:** The agent's configured Log Analytics workspace (`law-ulurhawesqlpc`) may differ from the container app environment's workspace (`law-lmm2ryqjtsmeq`). If KQL queries return zero rows, use `GetContainerAppLogs` or query App Insights directly.
