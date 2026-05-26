@@ -25,6 +25,16 @@ az containerapp logs show -g <resourceGroup> -n <appName> --tail 300 --format te
 
 ---
 
+## Important Notes
+
+> **OOM and App Insights gap:** `System.OutOfMemoryException` errors crash the Kestrel request pipeline *before* App Insights instrumentation captures them. OOM exceptions will **NOT** appear in the App Insights `exceptions` table. Always check container console logs (`GetContainerAppLogs` tool or `ContainerAppConsoleLogs_CL` in Log Analytics) for OOM errors.
+
+> **Preferred log source:** Use the `GetContainerAppLogs` tool as the primary log source — it provides structured, comprehensive output with error analysis. Fall back to KQL queries against `ContainerAppConsoleLogs_CL` only if more granular time-based analysis is needed.
+
+> **Workspace mismatch:** The SRE Agent's configured Log Analytics workspace may differ from the container app environment's workspace. If KQL queries against `ContainerAppConsoleLogs_CL` return zero rows, verify you are querying the correct workspace (check the Container Apps Environment's linked workspace).
+
+---
+
 ## Phase 1: CPU and Memory Metrics (Check First)
 
 ### 1.1 CPU Metrics (App Insights / Azure Monitor)
