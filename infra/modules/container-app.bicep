@@ -14,6 +14,9 @@ param logAnalyticsWorkspaceId string
 @secure()
 param logAnalyticsWorkspaceKey string
 
+@description('Principal ID of the SRE Agent managed identity for ACR access')
+param sreAgentPrincipalId string = ''
+
 // Container App Environment
 resource containerAppEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: containerAppEnvName
@@ -40,6 +43,19 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   }
   properties: {
     adminUserEnabled: true
+  }
+}
+
+// Grant SRE Agent managed identity AcrPush role on the container registry
+// This allows the agent to build and push images during hotfix deployments
+var acrPushRoleId = '8311e382-0749-4cb8-b61a-304f252e45ec' // AcrPush built-in role
+resource acrPushRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(sreAgentPrincipalId)) {
+  name: guid(acr.id, sreAgentPrincipalId, acrPushRoleId)
+  scope: acr
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', acrPushRoleId)
+    principalId: sreAgentPrincipalId
+    principalType: 'ServicePrincipal'
   }
 }
 
