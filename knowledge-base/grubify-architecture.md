@@ -79,11 +79,11 @@ done
 |---------|-------|
 | Min replicas | 1 |
 | Max replicas | 5 |
-| CPU | 1 core |
-| Memory | 2 Gi |
+| CPU | 0.5 core |
+| Memory | 1 Gi |
 | Scale rule | None (no KEDA rules configured) |
 
-> **Note:** Previous incidents reported 1Gi memory. The container was scaled up to 2Gi but the underlying memory leak code still causes OOM under sustained traffic (~100+ req/min).
+> **Note:** The container runs with 0.5 CPU and 1Gi memory. The underlying memory leak code in `CartController.AddItemToCart` (10MB allocation per request into static `RequestDataCache`) causes OOM under sustained traffic (~100+ req/min). This is a recurring incident — see GitHub issues for history.
 
 ---
 
@@ -141,4 +141,6 @@ These alerts flow automatically to the SRE Agent via the managed resource group 
 
 > **Known gap:** OOM exceptions (`System.OutOfMemoryException`) crash the Kestrel request pipeline before App Insights instrumentation captures them. Always check container console logs for OOM errors — they will NOT appear in App Insights `exceptions` table.
 
-> **Workspace note:** The agent's configured Log Analytics workspace (`law-ulurhawesqlpc`) may differ from the container app environment's workspace (`law-lmm2ryqjtsmeq`). If KQL queries return zero rows, use `GetContainerAppLogs` or query App Insights directly.
+> **Workspace note:** The agent's configured Log Analytics workspace (`law-ulurhawesqlpc`, ID `8fc1636d-783c-4c17-a21d-6615b79ed337`) differs from the container app environment's workspace (`law-lmm2ryqjtsmeq`, ID `d0af9439-a17b-424e-b88b-7f499e85ef37`). Always query the environment workspace for `ContainerAppConsoleLogs_CL`. Use `GetContainerAppLogs` as the fastest path.
+
+> **Restart limitation:** Restarting the container only provides temporary relief. The OOM will recur as soon as traffic to `POST /api/cart/{userId}/items` resumes because the memory leak is in the deployed image. A code fix and redeployment is required for permanent resolution.
